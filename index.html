@@ -22,6 +22,10 @@
     #body::-webkit-scrollbar { display:none; }
     #body.many { gap:6px; } #body.many .row { padding:7px 16px; font-size:21px; } #body.many .row .sub { font-size:16px; } #body.many .dot { width:15px; height:15px; }
     /* 10+ rows: two columns, filled top to bottom, so every session and Music are on screen at once (Taha 2026-12-22: Port Car Map was below the fold) */
+    /* Rest: everything hidden, one dot top right for the session last opened: green = working, red = finished, grey = unknown (Taha 2026-12-22) */
+    #restdot { position:fixed; top:14px; right:16px; width:46px; height:46px; border-radius:50%; display:none; z-index:30; background:var(--grey); }
+    body.rest .screen, body.rest #rail { visibility:hidden; } body.rest #restdot { display:block; }
+    #restdot.g { background:var(--green); } #restdot.r { background:var(--red); }
     #body.grid2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-auto-flow:column; grid-template-rows:repeat(var(--gr), auto); gap:6px; align-content:start; overflow-y:auto; }
     #body.grid2 .row { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:0 10px; padding:6px 12px; font-size:17px; line-height:1.15; min-width:0; white-space:nowrap; overflow:hidden; }
     #body.grid2 .dot { width:14px; height:14px; }
@@ -83,6 +87,7 @@
     <div id="body"></div>
     <div class="help" id="help"></div>
   </section>
+  <div id="restdot" aria-hidden="true"></div>
   <aside id="rail" aria-label="Sessions"></aside>
   <div id="railprobe" aria-hidden="true"><span>MMMMgg</span></div>
   <script src="words.js"></script>
@@ -103,7 +108,7 @@
 
     var bodyEl = document.getElementById('body'), stateEl = document.getElementById('state'),
         helpEl = document.getElementById('help'), titleEl = document.getElementById('title');
-    var PAGE_V = '2026-12-22c';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
+    var PAGE_V = '2026-12-22f';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
     var enc = new TextEncoder();
     var K = null;                 // { mac, enc } non-extractable CryptoKeys + device token
     var S = { mode: 'boot', words: [], pin: [0, 0, 0, 0], at: 0, session: '', until: 0, target: 0, draft: '', msg: '',
@@ -381,7 +386,7 @@
               }
             }
             if (p.question !== qOld && p.question !== S.answered[t.id]) S.answered[t.id] = null;
-            if (S.mode === 'chat' || S.mode === 'home') draw();
+            if (S.mode === 'chat' || S.mode === 'home' || S.mode === 'rest') draw();
           })
           .catch(function () {});
       });
@@ -407,12 +412,15 @@
       return Math.floor(sec / 86400) + 'd';
     }
     var TONE_RANK = { red: 0, green: 1, orange: 2, grey: 3 };
-    function railOrder(list, now) {
+    function railOrder(list, now) {                                          // Taha 2026-12-22: working first, then waiting for you, then the rest by colour
+      var working = function (x) { return x.s.status === 'busy' && !x.s.wait; };
+      var rank = function (x) { return working(x) ? 0 : x.t === 'red' ? 1 : x.t === 'green' ? 2 : x.t === 'orange' ? 3 : 4; };
       return list.map(function (s) { return { s: s, t: tone(s, now) }; }).sort(function (a, b) {
-        if (a.t !== b.t) return TONE_RANK[a.t] - TONE_RANK[b.t];
-        if (a.t === 'red') return (a.s.wsince || 0) - (b.s.wsince || 0);       // longest waiting first
-        if ((a.s.status === 'busy') !== (b.s.status === 'busy')) return a.s.status === 'busy' ? -1 : 1;   // working now first
-        return (b.s.last || b.s.since || 0) - (a.s.last || a.s.since || 0);    // most recent first
+        var ra = rank(a), rb = rank(b), by = String(a.s.label).localeCompare(String(b.s.label));   // last tie-break: the name, so nothing jumps between refreshes
+        if (ra !== rb) return ra - rb;
+        if (ra === 0) return (a.s.since || a.s.last || 0) - (b.s.since || b.s.last || 0) || by;   // working: longest-running first
+        if (ra === 1) return (a.s.wsince || 0) - (b.s.wsince || 0) || by;                          // waiting: longest first
+        return (b.s.last || b.s.since || 0) - (a.s.last || a.s.since || 0) || by;                 // the rest: most recent first
       });
     }
     function renderRail() {
@@ -493,12 +501,20 @@
       return w;
     }
     function bubble(cls, who, text) { var b = el('msg ' + cls); b.appendChild(el('who', who)); b.appendChild(document.createTextNode(text)); return b; }
+    function renderRestDot() {
+      var d = document.getElementById('restdot'), r = S.reply[TARGETS[S.target].id], fresh = r && r.at && (railNow() - r.at) < 120, c = '';
+      if (r && fresh && r.status === 'busy') c = 'g'; else if (r && fresh && r.status === 'idle') c = 'r';
+      d.className = c;
+      d.setAttribute('data-for', TARGETS[S.target].name);
+    }
     function draw() {
       bodyEl.textContent = '';
-      bodyEl.classList.toggle('many', S.mode === 'home' && TARGETS.length + 1 > 6);
-      var g2 = S.mode === 'home' && TARGETS.length + 1 > 9; bodyEl.classList.toggle('grid2', g2); bodyEl.style.setProperty('--gr', Math.ceil((TARGETS.length + 1) / 2));
+      bodyEl.classList.toggle('many', S.mode === 'home' && TARGETS.length + 2 > 6);
+      var g2 = S.mode === 'home' && TARGETS.length + 2 > 9; bodyEl.classList.toggle('grid2', g2); bodyEl.style.setProperty('--gr', Math.ceil((TARGETS.length + 2) / 2));
       var left = S.until ? Math.max(0, Math.round((S.until - Date.now()) / 60000)) : 0;
-      if ((S.mode === 'chat' || S.mode === 'home' || S.mode === 'confirm' || S.mode === 'music') && Date.now() >= S.until) { S.mode = 'pin'; S.session = ''; S.pin = [0, 0, 0, 0]; S.at = 0; S.msg = 'Session ended. Enter your PIN.'; }
+      if ((S.mode === 'chat' || S.mode === 'home' || S.mode === 'confirm' || S.mode === 'music' || S.mode === 'rest') && Date.now() >= S.until) { S.mode = 'pin'; S.session = ''; S.pin = [0, 0, 0, 0]; S.at = 0; S.msg = 'Session ended. Enter your PIN.'; }
+      document.body.classList.toggle('rest', S.mode === 'rest');
+      if (S.mode === 'rest') { renderRestDot(); return; }
       renderRail();
       if (S.msg) bodyEl.appendChild(el('note', S.msg));
       titleEl.textContent = (S.mode === 'chat' || S.mode === 'confirm') ? target().name : 'Glasses Link';
@@ -525,7 +541,7 @@
         stateEl.textContent = left + ' min';
         TARGETS.forEach(function (t, i) {
           var r = S.reply[t.id] || {}, row = el('row ' + (r.status || '')), rs = railSession(t.id), tn = rs ? tone(rs, railNow()) : '';
-          if (i === S.target && !S.onMusic) row.classList.add('on');
+          if (i === S.target && !S.onMusic && !S.onRest) row.classList.add('on');
           var dot = el('dot' + (tn ? ' t-' + tn : t.ask ? ' t-ask' : '')); row.appendChild(dot); row.appendChild(document.createTextNode(t.name));
           var sub = el('sub', r.question ? 'asks permission' : tn === 'red' ? 'waiting for you' : r.status === 'busy' ? 'working' : r.status === 'off' ? 'not running' : r.status ? 'ready' : '…');
           row.appendChild(sub); bodyEl.appendChild(row);
@@ -534,6 +550,9 @@
         if (S.onMusic) mr.classList.add('on');
         mr.appendChild(el('dot')); mr.appendChild(document.createTextNode('Music'));
         mr.appendChild(el('sub', music.on ? 'playing' : 'off')); bodyEl.appendChild(mr);
+        var rr = el('row'); if (S.onRest) rr.classList.add('on');
+        rr.appendChild(el('dot')); rr.appendChild(document.createTextNode('Rest'));
+        rr.appendChild(el('sub', 'dot only')); bodyEl.appendChild(rr);
         var onRow = bodyEl.querySelector('.row.on'); if (onRow && onRow.scrollIntoView) onRow.scrollIntoView({ block: 'nearest' });   // larger text: keep the chosen row visible
         helpEl.textContent = '▲ ▼ choose · Pinch = open';
         return;
@@ -562,7 +581,7 @@
         else {
           if (r2.status === 'off') bodyEl.appendChild(el('note', target().name + ' is not running.'));
           var shown = (r2.messages || []).slice(-4), readAt = -1;
-          if (!shown.length && r2.status !== 'off' && !S.listening) bodyEl.appendChild(el('note', 'No messages yet. Pinch 2× and say your question' + (target().noApprove ? ' (answers only, no actions from here).' : '.')));
+          if (!shown.length && r2.status !== 'off' && !S.listening) bodyEl.appendChild(el('note', 'No messages yet. Pinch twice quickly and say your question' + (target().noApprove ? ' (answers only, no actions from here).' : '.')));
           if (reading) for (var ri = shown.length - 1; ri >= 0; ri--) if (shown[ri].who === 'claude' && shown[ri].text === reading.text) { readAt = ri; break; }
           shown.forEach(function (m, mi) {
             var b = mi === readAt ? readingBubble(target().name, m.text) : bubble(m.who === 'you' ? 'you' : 'claude', m.who === 'claude' ? target().name : m.who === 'you' ? 'You' : 'Other', m.text);
@@ -581,7 +600,7 @@
             bodyEl.appendChild(el('msg working', '● ' + target().name + (target().ask ? ' is thinking…' : ' is working…')));
             if (r2.progress && r2.progress.length) bodyEl.appendChild(el('msg progress', r2.progress.join('\n')));
           }
-          helpEl.textContent = S.listening ? 'Pinch 2× = stop' : (target().ask ? 'Pinch 2× = ask' : 'Pinch 2× = speak') + ' · ▶ = read · ◀ = next window';
+          helpEl.textContent = S.listening ? 'Pinch 2× = stop' : 'Pinch = hide · 2 quick = ' + (target().ask ? 'ask' : 'speak') + ' · ▶ read · ◀ next';
         }
         var hl = reading && (bodyEl.querySelector('.hl-w') || bodyEl.querySelector('.hl-s'));
         if (hl) {                                                  // while reading: keep the words being read in the upper third
@@ -647,7 +666,23 @@
       if (S.mode === 'confirm') { cancelSend(); history.pushState({ v: 'chat' }, '', location.href); return; }   // Back on the send screen = cancel, stay in the chat
       if (S.mode === 'chat') { S.mode = 'home'; stopSpeaking(); draw(); }
       else if (S.mode === 'music') { S.mode = 'home'; draw(); }
+      else if (S.mode === 'rest') { S.mode = 'home'; S.onRest = false; draw(); }
     });
+    function speakNow() {
+      listen(function (said) {
+          if (!said) { if (!S.msg) S.msg = "Didn't catch that."; draw(); return; }
+          if (target().ask) {
+            send('text', said).then(function (ok) { if (ok) { S.msg = 'Asked ✓ · answer in a few seconds'; say('Asking.', true); draw(); } });
+            return;
+          }
+          S.draft = said; S.mode = 'confirm'; S.taps = 0; S.msg = ''; draw(); say('Send: ' + said + '? Pinch twice to send.', true);
+      });
+    }
+    function wake() {
+      var from = S.restFrom, quick = Date.now() - (S.restAt || 0) < 1200;
+      if (from === 'chat') { S.mode = 'chat'; S.msg = ''; draw(); if (quick) speakNow(); }
+      else { S.mode = 'home'; S.onRest = false; draw(); history.back(); }
+    }
     function cancelSend() { S.mode = 'chat'; S.draft = ''; S.taps = 0; stopSpeaking(); S.msg = 'Cancelled.'; draw(); }
     document.addEventListener('keydown', function (e) {
       var k = e.key;
@@ -667,7 +702,7 @@
       }
       if (BACK[k]) {
         if (S.mode === 'confirm') { e.preventDefault(); cancelSend(); return; }
-        if (S.mode === 'chat' || S.mode === 'music') { e.preventDefault(); history.back(); }
+        if (S.mode === 'chat' || S.mode === 'music' || S.mode === 'rest') { e.preventDefault(); history.back(); }
         return;                                                   // elsewhere Back leaves the app
       }
       e.preventDefault();
@@ -691,6 +726,7 @@
         else if (k === 'Enter') { if (S.at < 3) S.at++; else { pinDone(); return; } }
         draw(); return;
       }
+      if (S.mode === 'rest') { if (k === 'Enter') wake(); return; }   // a pinch wakes the screen; swipes are ignored so nothing wakes it by accident
       if (S.mode === 'music') {
         if (k === 'Enter') musicToggle();
         else if (k === 'ArrowUp') musicVol(10);
@@ -699,11 +735,13 @@
         draw(); return;
       }
       if (S.mode === 'home') {
-        var N = TARGETS.length + 1, pos = S.onMusic ? TARGETS.length : S.target;
+        var N = TARGETS.length + 2, pos = S.onRest ? TARGETS.length + 1 : S.onMusic ? TARGETS.length : S.target;
         if (k === 'ArrowDown' || k === 'ArrowRight') pos = (pos + 1) % N;
         else if (k === 'ArrowUp' || k === 'ArrowLeft') pos = (pos + N - 1) % N;
-        if (pos === TARGETS.length) S.onMusic = true; else { S.onMusic = false; S.target = pos; }
-        if (k === 'Enter' && S.onMusic) { history.pushState({ v: 'music' }, '', location.href); S.mode = 'music'; S.msg = ''; }
+        S.onRest = pos === TARGETS.length + 1;
+        if (pos === TARGETS.length) S.onMusic = true; else { S.onMusic = false; if (!S.onRest) S.target = pos; }
+        if (k === 'Enter' && S.onRest) { history.pushState({ v: 'rest' }, '', location.href); S.restFrom = 'home'; S.restAt = Date.now(); S.mode = 'rest'; S.msg = ''; poll(); }
+        else if (k === 'Enter' && S.onMusic) { history.pushState({ v: 'music' }, '', location.href); S.mode = 'music'; S.msg = ''; }
         else if (k === 'Enter') { history.pushState({ v: 'chat' }, '', location.href); S.mode = 'chat'; S.msg = ''; poll(); }
         draw(); return;
       }
@@ -738,20 +776,9 @@
         }
         if (k === 'ArrowDown') { bodyEl.scrollTop += Math.round(bodyEl.clientHeight * 0.8); return; }
         if (k === 'ArrowUp') { bodyEl.scrollTop -= Math.round(bodyEl.clientHeight * 0.8); return; }
-        if (k === 'Enter') {
-          var nowL = Date.now();
-          S.ltaps = (S.ltaps && nowL - S.ltapAt < 4000) ? S.ltaps + 1 : 1; S.ltapAt = nowL;
-          if (S.ltaps < 2) { S.msg = 'Pinch once more to ' + (target().ask ? 'ask' : 'speak'); draw(); return; }
-          S.ltaps = 0; S.msg = '';
+        if (k === 'Enter') {                                               // one pinch hides everything (a dot stays); a second one within 1.2 s wakes it and starts speaking
+          S.restFrom = 'chat'; S.restAt = Date.now(); S.mode = 'rest'; S.msg = ''; stopSpeaking(); draw(); return;
         }
-        if (k === 'Enter') listen(function (said) {
-          if (!said) { if (!S.msg) S.msg = "Didn't catch that."; draw(); return; }
-          if (target().ask) {
-            send('text', said).then(function (ok) { if (ok) { S.msg = 'Asked ✓ · answer in a few seconds'; say('Asking.', true); draw(); } });
-            return;
-          }
-          S.draft = said; S.mode = 'confirm'; S.taps = 0; S.msg = ''; draw(); say('Send: ' + said + '? Pinch twice to send.', true);
-        });
       }
     });
 
