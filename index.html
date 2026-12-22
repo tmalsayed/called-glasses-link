@@ -21,6 +21,11 @@
     #body { flex:1; min-height:0; overflow-y:scroll; scrollbar-width:none; display:flex; flex-direction:column; gap:10px; }
     #body::-webkit-scrollbar { display:none; }
     #body.many { gap:6px; } #body.many .row { padding:7px 16px; font-size:21px; } #body.many .row .sub { font-size:16px; } #body.many .dot { width:15px; height:15px; }
+    /* 10+ rows: two columns, filled top to bottom, so every session and Music are on screen at once (Taha 2026-12-22: Port Car Map was below the fold) */
+    #body.grid2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-auto-flow:column; grid-template-rows:repeat(var(--gr), auto); gap:6px; align-content:start; overflow-y:auto; }
+    #body.grid2 .row { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:0 10px; padding:6px 12px; font-size:17px; line-height:1.15; min-width:0; white-space:nowrap; overflow:hidden; }
+    #body.grid2 .dot { width:14px; height:14px; }
+    #body.grid2 .row .sub { margin-left:0; grid-column:2; padding-left:0; font-size:14px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .row { display:flex; align-items:center; gap:14px; background:var(--card); border-radius:var(--r); padding:14px 18px; border:3px solid transparent; font-size:24px; font-weight:700; }
     .row.on { border-color:var(--focus); }
     .row .sub { margin-left:auto; font-size:18px; font-weight:400; color:var(--muted); }
@@ -98,7 +103,7 @@
 
     var bodyEl = document.getElementById('body'), stateEl = document.getElementById('state'),
         helpEl = document.getElementById('help'), titleEl = document.getElementById('title');
-    var PAGE_V = '2026-12-22a';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
+    var PAGE_V = '2026-12-22b';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
     var enc = new TextEncoder();
     var K = null;                 // { mac, enc } non-extractable CryptoKeys + device token
     var S = { mode: 'boot', words: [], pin: [0, 0, 0, 0], at: 0, session: '', until: 0, target: 0, draft: '', msg: '',
@@ -491,6 +496,7 @@
     function draw() {
       bodyEl.textContent = '';
       bodyEl.classList.toggle('many', S.mode === 'home' && TARGETS.length + 1 > 6);
+      var g2 = S.mode === 'home' && TARGETS.length + 1 > 9; bodyEl.classList.toggle('grid2', g2); bodyEl.style.setProperty('--gr', Math.ceil((TARGETS.length + 1) / 2));
       var left = S.until ? Math.max(0, Math.round((S.until - Date.now()) / 60000)) : 0;
       if ((S.mode === 'chat' || S.mode === 'home' || S.mode === 'confirm' || S.mode === 'music') && Date.now() >= S.until) { S.mode = 'pin'; S.session = ''; S.pin = [0, 0, 0, 0]; S.at = 0; S.msg = 'Session ended. Enter your PIN.'; }
       renderRail();
