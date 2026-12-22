@@ -108,7 +108,7 @@
 
     var bodyEl = document.getElementById('body'), stateEl = document.getElementById('state'),
         helpEl = document.getElementById('help'), titleEl = document.getElementById('title');
-    var PAGE_V = '2026-12-22f';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
+    var PAGE_V = '2026-12-22g';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
     var enc = new TextEncoder();
     var K = null;                 // { mac, enc } non-extractable CryptoKeys + device token
     var S = { mode: 'boot', words: [], pin: [0, 0, 0, 0], at: 0, session: '', until: 0, target: 0, draft: '', msg: '',
@@ -788,7 +788,8 @@
       else S.mode = 'pair';
       draw();
     }).catch(function () { S.mode = 'pair'; S.msg = 'Storage not available: pairing will not be remembered.'; draw(); });
-    setInterval(function () { if (S.mode === 'chat' || S.mode === 'home') poll(); }, 2500);
+    setInterval(function () { if (S.mode === 'chat' || S.mode === 'home' || S.mode === 'rest') poll(); }, 2500);   // 'rest' too: the dot must follow the session while the screen is hidden (bug 2026-12-22: it froze)
+    setInterval(function () { if (S.mode === 'rest') draw(); }, 5000);                                              // stale data turns the dot grey within 5 s of the 120 s limit
     setInterval(function () { if (S.mode === 'chat' || S.mode === 'home' || S.mode === 'confirm' || S.mode === 'music') draw(); }, 30000);
     // Update check (Taha 2026-11-25): the glasses keep old copies of this page. Every 5 min fetch this page fresh;
     // if its PAGE_V differs, reload under a new address, but only on the home or PIN screen, after 60 s without a key,
