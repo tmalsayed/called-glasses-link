@@ -93,11 +93,12 @@
                    { id: 'procurement', name: 'AFL Procurement', noApprove: true }, { id: 'afl-tracker', name: 'AFL Tracker', noApprove: true },
                    { id: 'customsez', name: 'CustomsEZ', noApprove: true }, { id: 'ksa-gda', name: 'KSA GDA', noApprove: true },
                    { id: 'security', name: 'Security', noApprove: true }, { id: 'italy', name: 'Italy trip', noApprove: true },
-                   { id: 'duqm', name: 'DUQM', noApprove: true }];
+                   { id: 'duqm', name: 'DUQM', noApprove: true },
+                   { id: 'port-car-map', name: 'Port Car Map', noApprove: true }];
 
     var bodyEl = document.getElementById('body'), stateEl = document.getElementById('state'),
         helpEl = document.getElementById('help'), titleEl = document.getElementById('title');
-    var PAGE_V = '2026-12-10b';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
+    var PAGE_V = '2026-12-22a';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
     var enc = new TextEncoder();
     var K = null;                 // { mac, enc } non-extractable CryptoKeys + device token
     var S = { mode: 'boot', words: [], pin: [0, 0, 0, 0], at: 0, session: '', until: 0, target: 0, draft: '', msg: '',
@@ -440,7 +441,7 @@
         railEl.removeChild(pills.pop()); hidden++; m.textContent = '+' + hidden + ' more';
       }
     }
-    var RAIL_NAMES = { grano: 'Grano', procurement: 'AFL Procurement', 'afl-tracker': 'AFL Tracker', customsez: 'CustomsEZ', 'ksa-gda': 'KSA GDA', security: 'Security', italy: 'Italy trip', duqm: 'DUQM' };
+    var RAIL_NAMES = { grano: 'Grano', procurement: 'AFL Procurement', 'afl-tracker': 'AFL Tracker', customsez: 'CustomsEZ', 'ksa-gda': 'KSA GDA', security: 'Security', italy: 'Italy trip', duqm: 'DUQM', 'port-car-map': 'Port Car Map' };
     function railSession(id) {
       if (railStale()) return null;
       var want = RAIL_NAMES[id] || id, list = (railData && railData.sessions) || [];
