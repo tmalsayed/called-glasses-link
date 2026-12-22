@@ -103,7 +103,7 @@
 
     var bodyEl = document.getElementById('body'), stateEl = document.getElementById('state'),
         helpEl = document.getElementById('help'), titleEl = document.getElementById('title');
-    var PAGE_V = '2026-12-22b';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
+    var PAGE_V = '2026-12-22c';   // bump on every publish (glasses-link-publish.sh refuses an unchanged version)
     var enc = new TextEncoder();
     var K = null;                 // { mac, enc } non-extractable CryptoKeys + device token
     var S = { mode: 'boot', words: [], pin: [0, 0, 0, 0], at: 0, session: '', until: 0, target: 0, draft: '', msg: '',
@@ -562,6 +562,7 @@
         else {
           if (r2.status === 'off') bodyEl.appendChild(el('note', target().name + ' is not running.'));
           var shown = (r2.messages || []).slice(-4), readAt = -1;
+          if (!shown.length && r2.status !== 'off' && !S.listening) bodyEl.appendChild(el('note', 'No messages yet. Pinch 2× and say your question' + (target().noApprove ? ' (answers only, no actions from here).' : '.')));
           if (reading) for (var ri = shown.length - 1; ri >= 0; ri--) if (shown[ri].who === 'claude' && shown[ri].text === reading.text) { readAt = ri; break; }
           shown.forEach(function (m, mi) {
             var b = mi === readAt ? readingBubble(target().name, m.text) : bubble(m.who === 'you' ? 'you' : 'claude', m.who === 'claude' ? target().name : m.who === 'you' ? 'You' : 'Other', m.text);
